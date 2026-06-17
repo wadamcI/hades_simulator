@@ -17,8 +17,8 @@ IMU_RATE_HZ = 200                  # IMU_PERIOD_US = 5000
 IMU_DT_US = 1_000_000 // IMU_RATE_HZ
 BARO_EVERY_N = 4                   # BARO_PERIOD_US = 20000 -> 50 Hz
 
-ACT_MAX_POS_CM = 10.0              # ACTUATOR_MAX_POSITION_CM
-ACT_MAX_SPEED_CMS = 8.0            # HIL_ACT_MAX_SPEED_CMS
+ACT_MAX_POS_CM = 5.0              # ACTUATOR_MAX_POSITION_CM
+ACT_MAX_SPEED_CMS = 4.0            # HIL_ACT_MAX_SPEED_CMS
 
 ROCKET_MASS_KG = 33.135            # ROCKET_MASS_KG (firmware predictor mass)
 ROCKET_REF_AREA_M2 = 0.01928       # ROCKET_REF_AREA_M2
@@ -36,9 +36,9 @@ class EnvConfig:
     elevation: float = 0.0
     # "standard" needs no network.  "forecast"/"ensemble" pull GFS/GEFS like
     # the Vulcan notebook and require netCDF4 + internet.
-    atmosphere: str = "standard"
-    date: tuple | None = None          # (Y, M, D, hour UTC) for forecast models
-    forecast_file: str = "GEFS"
+    atmosphere: str = "forecast"
+    date: tuple | None = None   #tuple=(2026, 6, 17, 12) #tuple | None = None          # (Y, M, D, hour UTC) for forecast models
+    forecast_file: str = "GFS"
 
 
 @dataclass
@@ -63,7 +63,7 @@ class MotorConfig:
 @dataclass
 class RocketConfig:
     radius: float = 15.7 / 200
-    mass: float = 33.135                # without motor
+    mass: float = 26.2                # without motor
     inertia: tuple = (4.449, 4.449, 1)
     power_off_drag: Path = DATA_DIR / "power_off_drag.CSV"
     power_on_drag: Path = DATA_DIR / "power_on_drag.CSV"
@@ -85,7 +85,7 @@ class RocketConfig:
 
 @dataclass
 class RailConfig:
-    length: float = 5.18
+    length: float = 4.166
     inclination: float = 84.0
     heading: float = 133.0
 
