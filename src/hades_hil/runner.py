@@ -55,9 +55,16 @@ def run_hil(cfg: SimConfig):
         link.handshake(sensor_sim.pad_pressure_hpa(), sensor_sim.pad_temp_c(),
                        timeout_s=cfg.hil.handshake_timeout_s)
         print("[hil] handshake ok, starting flight")
+        if cfg.hil.real_time:
+            print("[hil] real-time pacing on: 1 s sim time = 1 s wall clock")
 
-        bridge = HilBridge(link, sensor_sim, settle_s=cfg.hil.settle_s)
+        bridge = HilBridge(link, sensor_sim, settle_s=cfg.hil.settle_s,
+                           real_time=cfg.hil.real_time,
+                           lag_warn_s=cfg.hil.lag_warn_s)
         flight = _fly(cfg, env, bridge.controller)
+        if cfg.hil.real_time:
+            print(f"[hil] real-time pacing: max lag "
+                  f"{bridge.rt_max_lag_s * 1e3:.1f} ms behind wall clock")
     finally:
         link.close()
     return flight, bridge, env

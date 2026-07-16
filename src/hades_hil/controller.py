@@ -6,6 +6,8 @@ z is ASL; the firmware altitude is AGL (baro-relative), so truth comparisons
 subtract the launch site elevation.
 """
 
+import time
+
 import numpy as np
 
 from . import protocol
@@ -28,21 +30,64 @@ class HilBridge:
     Before the first flight packet, `settle_s` seconds of static pad data
     are streamed so the Madgwick and Kalman filters converge — mirrors the
     pad wait before launch.
+
+    With `real_time=True` each packet is held until the wall clock reaches
+    its sim timestamp, so 1 s of simulation takes 1 s of real time.  A
+    physical actuator (teensy41-hil-act) moves in wall time, so without
+    pacing its speed relative to the flight depends on how fast the host
+    happens to run.
     """
 
-    def __init__(self, link, sensor_sim: SensorSimulator, settle_s: float = 8.0):
+    def __init__(self, link, sensor_sim: SensorSimulator, settle_s: float = 8.0,
+                 real_time: bool = True, lag_warn_s: float = 0.05):
         self.link = link
         self.sensors = sensor_sim
         self.settle_s = settle_s
+        self.real_time = real_time
+        self.lag_warn_s = lag_warn_s
         self.log = FlightLog()
         self.last_status = None
+        self.rt_lag_s = 0.0            # lag of the most recent packet
+        self.rt_max_lag_s = 0.0
         self._packet_idx = 0
         self._settle_packets = 0
         self._settled = False
         self._prev_t = None
         self._prev_vel = np.zeros(3)
+        self._wall0 = None             # wall time of sim t=0 (perf_counter)
+        self._last_lag_warn = 0.0
 
     # --- helpers ----------------------------------------------------------
+
+    def _pace(self, sim_time_us: int):
+        """Block until the wall clock catches up with `sim_time_us`.
+
+        Paced against an absolute anchor (`_wall0`) so per-packet sleep
+        jitter cannot accumulate into clock drift.  Coarse-sleeps to ~1 ms
+        before the target, then spins, since time.sleep() alone can
+        overshoot by more than the 5 ms packet period.
+        """
+        now = time.perf_counter()
+        if self._wall0 is None:
+            self._wall0 = now - sim_time_us * 1e-6   # first packet is on time
+            self.rt_lag_s = 0.0
+            return
+        target = self._wall0 + sim_time_us * 1e-6
+        remaining = target - now
+        self.rt_lag_s = max(0.0, -remaining)
+        if remaining > 0:
+            if remaining > 0.002:
+                time.sleep(remaining - 0.001)
+            while time.perf_counter() < target:
+                pass
+        else:
+            self.rt_max_lag_s = max(self.rt_max_lag_s, self.rt_lag_s)
+            if (self.rt_lag_s >= self.lag_warn_s
+                    and now - self._last_lag_warn >= 1.0):
+                print(f"[hil] warning: sim {self.rt_lag_s * 1e3:.0f} ms behind "
+                      "real time (serial round-trip + integration slower than "
+                      "the packet period)")
+                self._last_lag_warn = now
 
     def _flags(self) -> int:
         flags = protocol.FLAG_IMU
@@ -51,6 +96,8 @@ class HilBridge:
         return flags
 
     def _send(self, sim_time_us, z_asl, quat, omega, accel_world) -> protocol.Status:
+        if self.real_time:
+            self._pace(sim_time_us)
         sample = self.sensors.measure(z_asl, quat, omega, accel_world)
         frame = protocol.make_sensor(
             sim_time_us,
@@ -66,7 +113,9 @@ class HilBridge:
 
     def _pad_settle(self, z_asl, quat):
         n = int(self.settle_s * IMU_RATE_HZ)
-        print(f"[hil] pad settling: {n} static packets ({self.settle_s:.0f} s sim time)")
+        pace = "paced to real time" if self.real_time else "as fast as possible"
+        print(f"[hil] pad settling: {n} static packets "
+              f"({self.settle_s:.0f} s sim time, {pace})")
         status = None
         for i in range(1, n + 1):
             status = self._send(i * IMU_DT_US, z_asl, quat,
@@ -122,6 +171,7 @@ class HilBridge:
             target_pos_cm=status.target_pos_cm, actual_pos_cm=status.actual_pos_cm,
             kf_p00=status.kf_p00, kf_p11=status.kf_p11,
             act_duty_pct=status.act_duty_pct,
+            rt_lag_ms=self.rt_lag_s * 1e3 if self.real_time else float("nan"),
         )
         return (time, deployment, status.est_apogee_m)
 

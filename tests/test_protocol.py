@@ -26,7 +26,8 @@ def test_sensor_roundtrip():
 
 def test_status_roundtrip():
     payload = struct.pack(protocol.STATUS_FMT, 999, 2,
-                          1500.0, 250.0, 4.2, 3600.0, 552.0, 7.5, 6.9)
+                          1500.0, 250.0, 4.2, 3600.0, 552.0, 7.5, 6.9,
+                          1.25, 0.75, -42.0)
     frame = protocol.make_frame(protocol.PKT_STATUS, payload)
     parser = FrameParser()
     [(pkt_type, raw)] = parser.feed(frame)
@@ -34,6 +35,8 @@ def test_status_roundtrip():
     assert pkt_type == protocol.PKT_STATUS
     assert status.phase_name == "COASTING"
     assert abs(status.actual_pos_cm - 6.9) < 1e-5
+    assert abs(status.kf_p00 - 1.25) < 1e-5
+    assert abs(status.act_duty_pct - (-42.0)) < 1e-5
 
 
 def test_parser_skips_ascii_debug_text():

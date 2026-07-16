@@ -26,6 +26,11 @@ def main():
     ap.add_argument("--settle", type=float, default=8.0,
                     help="pad settling time in sim seconds (default 8)")
     ap.add_argument("--seed", type=int, default=7, help="sensor noise seed")
+    ap.add_argument("--no-real-time", action="store_true",
+                    help="run lock-step as fast as possible instead of pacing "
+                         "packets to the wall clock; fine for the simulated-"
+                         "actuator build, but a physical actuator "
+                         "(teensy41-hil-act) needs real-time pacing")
     ap.add_argument("--with-reference", action="store_true",
                     help="also run offline python-guidance and uncontrolled "
                          "reference flights for comparison")
@@ -34,6 +39,7 @@ def main():
     cfg = SimConfig()
     cfg.hil.port = args.port
     cfg.hil.settle_s = args.settle
+    cfg.hil.real_time = not args.no_real_time
     cfg.noise.seed = args.seed
 
     flight, bridge, env = run_hil(cfg)

@@ -12,14 +12,18 @@ def build_environment(cfg: SimConfig) -> Environment:
         longitude=cfg.env.longitude,
         elevation=cfg.env.elevation,
     )
-    if cfg.env.atmosphere in ("forecast", "ensemble"):
+    if cfg.env.atmosphere in ("forecast", "ensemble", "windy"):
         if cfg.env.date is None:
-            raise ValueError("env.date is required for forecast/ensemble atmospheres")
+            raise ValueError(
+                "env.date is required for forecast/ensemble/windy atmospheres")
         env.set_date(cfg.env.date)
-        env.set_atmospheric_model(
-            type="Forecast" if cfg.env.atmosphere == "forecast" else "Ensemble",
-            file=cfg.env.forecast_file,
-        )
+        model_type = {
+            "forecast": "Forecast",   # NOAA NOMADS OpenDAP (GFS/NAM/RAP)
+            "ensemble": "Ensemble",   # NOAA NOMADS OpenDAP (GEFS)
+            "windy": "Windy",         # Windy API (GFS/ECMWF/ICON) — use when
+                                      # NOMADS OpenDAP is down
+        }[cfg.env.atmosphere]
+        env.set_atmospheric_model(type=model_type, file=cfg.env.forecast_file)
     # default: ISA standard atmosphere, no network required
     return env
 

@@ -14,6 +14,7 @@ COLUMNS = [
     "target_pos_cm", "actual_pos_cm",
     "kf_p00", "kf_p11",
     "act_duty_pct",
+    "rt_lag_ms",
 ]
 
 

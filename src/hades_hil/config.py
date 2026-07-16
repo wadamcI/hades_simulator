@@ -34,11 +34,13 @@ class EnvConfig:
     latitude: float = 31.039168
     longitude: float = -103.536997
     elevation: float = 0.0
-    # "standard" needs no network.  "forecast"/"ensemble" pull GFS/GEFS like
-    # the Vulcan notebook and require netCDF4 + internet.
-    atmosphere: str = "forecast"
-    date: tuple | None = None   #tuple=(2026, 6, 17, 12) #tuple | None = None          # (Y, M, D, hour UTC) for forecast models
-    forecast_file: str = "GFS"
+    # "standard" needs no network.  "forecast"/"ensemble" pull GFS/GEFS from
+    # NOAA NOMADS OpenDAP; "windy" pulls GFS/ECMWF/ICON from the Windy API.
+    # Use "windy" when NOMADS OpenDAP is down (it returns a 1e7 Pa sentinel).
+    # All non-"standard" options require internet.
+    atmosphere: str = "standard"
+    date: tuple | None = (2026, 6, 17, 12)   # (Y, M, D, hour UTC) for forecast models
+    forecast_file: str = "GFS"               # windy: GFS/ECMWF/ICON/ICONEU
 
 
 @dataclass
@@ -109,6 +111,13 @@ class HilConfig:
                                        # Madgwick/Kalman filters converge
     timeout_s: float = 5.0
     handshake_timeout_s: float = 30.0
+    real_time: bool = True             # pace SENSOR packets to the wall clock so
+                                       # 1 s of sim time = 1 s of real time; a
+                                       # physical actuator (teensy41-hil-act)
+                                       # moves in wall time, so this keeps its
+                                       # motion consistent with the sim clock
+    lag_warn_s: float = 0.05           # warn when the sim falls this far behind
+                                       # the wall clock (serial/integration too slow)
 
 
 @dataclass

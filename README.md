@@ -9,11 +9,15 @@ back, which the simulation applies as airbrake deployment.
 
 
 
-**Lock-step, simulated time.** Each RocketPy controller call (200 Hz of sim
-time = the IMU rate) sends one sensor packet and blocks for the Teensy's
+**Lock-step, paced to real time.** Each RocketPy controller call (200 Hz of
+sim time = the IMU rate) sends one sensor packet and blocks for the Teensy's
 reply. In `HIL_MODE` the firmware scheduler, coast timers and estimator run
-on the packet timestamps, not `micros()`, so the run is deterministic and
-independent of host speed.
+on the packet timestamps, not `micros()`. By default the host additionally
+holds each packet until the wall clock reaches its sim timestamp, so **1 s of
+sim time = 1 s of real time** — required when the physical actuator is in the
+loop, since it moves in wall time. `--no-real-time` restores
+fastest-possible lock-step (results for the simulated-actuator build are
+identical either way; only the wall duration changes).
 
 ## Setup
 
@@ -86,16 +90,18 @@ driven, selected at build time:
 | `teensy41-hil-act` | injected | **real motor + Hall encoder** | actuator PID, dead-band, friction, homing |
 | `test-actuator`    | none     | real motor + encoder (bench, no flight) | calibrating the constants below |
 
-**Time-base caveat for `teensy41-hil-act`.** The host↔Teensy loop is lock-step
-on *simulated* time (one packet = 5 ms sim) with no real-time pacing on the
-host. The simulated plant is advanced by that sim `dt`, so the default build is
-faithful. A *physical* actuator, however, moves in wall-clock time while the
-sim samples its position at simulated 200 Hz — the two clocks are decoupled and
-depend on how fast RocketPy/serial run per step. So use `teensy41-hil-act` to
-**validate the inner actuator loop** (PID tracking, dead-band, friction,
-homing/stall, encoder counts), but take the closed-loop **apogee number from a
-real-actuator run with a grain of salt** — tune guidance with the deterministic
-`teensy41-hil` (or `run_offline.py`) instead.
+**Time base for `teensy41-hil-act`.** A physical actuator moves in wall-clock
+time, so the host paces the lock-step loop to real time by default: each
+packet (5 ms sim) is held until the wall clock reaches its sim timestamp,
+keeping the actuator's real motion on the same clock the sim samples it with.
+Pacing is anchored absolutely (jitter doesn't accumulate); if the serial
+round-trip + integration can't sustain 5 ms/packet the run falls behind and
+the host warns (`lag_warn_s`, default 50 ms) — the per-packet lag is logged as
+`rt_lag_ms` in the CSV and the max is printed at the end. If a run shows
+sustained lag, its actuator timing is distorted by that amount, so treat the
+apogee number accordingly. `--no-real-time` disables pacing (fine for the
+simulated-actuator build, which advances its plant on sim time and is
+deterministic regardless of host speed).
 
 **Bench calibration.** With the motor + encoder wired:
 
